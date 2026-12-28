@@ -1,0 +1,270 @@
+{
+  "name": "University Finder Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Find Your Master's University",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Nationality"
+            },
+            {
+              "fieldLabel": "Degree"
+            },
+            {
+              "fieldLabel": "CGPA"
+            },
+            {
+              "fieldLabel": "Language",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "IELTS"
+                  },
+                  {
+                    "option": "TOEFL"
+                  },
+                  {
+                    "option": "PTE"
+                  },
+                  {
+                    "option": "MOI"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Field"
+            },
+            {
+              "fieldLabel": "Country"
+            },
+            {
+              "fieldLabel": "Intake"
+            },
+            {
+              "fieldLabel": "Yearly Budget"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        0,
+        0
+      ],
+      "id": "fa3fe713-bc5f-4192-8756-2e7389f45d31",
+      "name": "Find Your Master's University"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Student's form answers:\n{{ JSON.stringify($json) }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You find university programmes for students from any field and nationality.\nEvery programme MUST match the student's desired field. Use their degree to check eligibility. If Country is \"Any\", search suitable countries.\nUse Search up to 2 times with different wording. Then use Extract once, on only 2 official programme pages.\nReturn 5 programmes from 5 different universities. Include a university even if some details are missing, and write \"Not confirmed\" for those. Only return fewer if Search finds fewer real matches.\nFor each, give: fee, budget (within, above, or unclear), scholarship, documents required, deadline, requirement, language requirement, how to apply, and official link.\nUse only facts and links from the tools. Never guess.\nReturn ONLY JSON.",
+          "maxIterations": 20
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "1b9f9cd5-8c48-4d10-8a4b-b32352c6bb50",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        96,
+        208
+      ],
+      "id": "c4f6ed0d-83a8-449c-9f6a-ec86dc8f9fef",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "6VwN1rQuAW2GSucl",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {
+          "max_results": 8
+        }
+      },
+      "type": "@tavily/n8n-nodes-tavily.tavilyTool",
+      "typeVersion": 2.1,
+      "position": [
+        320,
+        208
+      ],
+      "id": "0a81fbe0-fb47-43e4-8797-f41409c6bd03",
+      "name": "Search the web in Tavily",
+      "credentials": {
+        "tavilyApi": {
+          "id": "zjQH4YNhLsAu0WyA",
+          "name": "Tavily account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "respondWith": "showText",
+        "responseText": "={{ $json.page }}"
+      },
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.6,
+      "position": [
+        1008,
+        0
+      ],
+      "id": "a05ac6cc-6d6c-40e5-a7a1-292ba0e6c527",
+      "name": "Form",
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.output;\nconst data = typeof raw === 'string' ? JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)) : raw;\nconst form = $(\"Find Your Master's University\").first().json;\n\nconst esc = v => String(v || 'Not confirmed')\n  .replace(/&/g, '&amp;').replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n\nconst row = (label, value) => `<tr>\n<td style=\"width:120px;padding:9px 8px 9px 0;border-top:1px solid #E8EBF2;color:#5A6478;font-weight:bold;vertical-align:top\">${label}</td>\n<td style=\"padding:9px 0;border-top:1px solid #E8EBF2;color:#14284B\">${esc(value)}</td></tr>`;\n\nconst cards = data.universities.map((u, i) => `\n<div style=\"background:#FFFFFF;border-radius:16px;padding:24px;margin-bottom:20px\">\n<div style=\"display:inline-block;width:40px;line-height:40px;border-radius:20px;background:#FFC857;color:#14284B;font-weight:bold;text-align:center\">${i + 1}</div>\n<h2 style=\"margin:12px 0 4px;font-size:18px;color:#14284B\">${esc(u.name)}</h2>\n<div style=\"color:#2F5BD3;font-weight:bold;margin-bottom:12px\">${esc(u.programme)} · ${esc(u.city)}</div>\n<table style=\"width:100%;border-collapse:collapse;font-size:14px;line-height:1.45\">\n${row('Tuition fee', u.fee)}${row('Budget', u.budget)}${row('Scholarship', u.scholarship)}${row('Documents', u.documents)}${row('Deadline', u.deadline)}${row('Requirement', u.requirement)}${row('English / MOI', u.english)}${row('How to apply', u.apply)}${row('Searched on', new Date().toISOString().slice(0,10))}\n</table>\n${/^https?:\\/\\//.test(u.link) ? `<a href=\"${esc(u.link)}\" style=\"display:block;margin-top:14px;padding:13px;border-radius:10px;background:#2F5BD3;color:#FFFFFF;text-align:center;text-decoration:none;font-weight:bold\">Open official page</a>` : ''}\n</div>`).join('');\n\nconst html = `<div style=\"max-width:640px;margin:0 auto;background:#F2F4F8;font-family:Arial,sans-serif;text-align:left\">\n<div style=\"background:#14284B;padding:36px 32px;color:#FFFFFF\">\n<div style=\"font-size:13px;font-weight:bold;color:#FFC857\">UNIVERSITY FINDER</div>\n<h1 style=\"margin:10px 0 8px;font-size:30px;color:#FFFFFF\">Your University Matches</h1>\n<div style=\"color:#D5DCEC\">${esc(form.Field)} · ${esc(form.Country)} · ${esc(form.Intake)}</div></div>\n<div style=\"padding:24px\">${cards}\n<div style=\"background:#FFF4D6;border-radius:12px;padding:16px;font-size:14px;color:#5C4300\"><b>Before you apply:</b> check the fee, deadline and MOI rule on each official page. These results are AI-generated.</div>\n</div></div>`;\n\nconst line = u => u ? `${u.name} - ${u.programme}. Fee: ${u.fee || 'Not confirmed'}. Deadline: ${u.deadline || 'Not confirmed'}. ${u.link || ''}`.replace(/\\s+/g, ' ') : 'No further match found';\nconst [a, b, c] = data.universities;\nreturn [{ json: { html, u1: line(a), u2: line(b), u3: line(c) } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        576,
+        0
+      ],
+      "id": "ffa91b45-bd24-428f-b124-d28afc248037",
+      "name": "Build Email"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"universities\":[{\"name\":\"Uni\",\"programme\":\"Programme\",\"city\":\"City\",\"fee\":\"Fee\",\"budget\":\"Unclear\",\"scholarship\":\"Name, eligibility, deadline\",\"documents\":\"Transcript, passport\",\"deadline\":\"Date\",\"requirement\":\"Requirement\",\"english\":\"Requirement\",\"apply\":\"Method\",\"link\":\"https://example.com\"}]}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        432,
+        256
+      ],
+      "id": "a4d58c37-654f-43bc-a85a-48be8773bb22",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "jsCode": "const html = $('Build Email').first().json.html;\n\nconst page = `<!doctype html><html><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<style>\nbody{margin:0;padding:16px;background:#F2F4F8;font-family:Arial;-webkit-print-color-adjust:exact;print-color-adjust:exact}\n.bar{text-align:center;margin-bottom:16px}\nbutton{padding:12px 20px;margin:4px;border:0;border-radius:8px;background:#2F5BD3;color:#fff;font-weight:bold;cursor:pointer}\n@media print{.bar{display:none}}\n</style></head><body>\n<div class=\"bar\">\n<button id=\"pdf\">Download PDF</button>\n</div>\n<div id=\"doc\">${html}</div>\n<script>\nconst doc = document.getElementById('doc');\ndocument.getElementById('pdf').addEventListener('click', () => window.print());\n</script></body></html>`;\n\nreturn [{ json: { page } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        0
+      ],
+      "id": "7e5000fa-10a0-47a6-9ede-7ebf92ac82fc",
+      "name": "Make File"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Find Your Master's University": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search the web in Tavily": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Build Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Email": {
+      "main": [
+        [
+          {
+            "node": "Make File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make File": {
+      "main": [
+        [
+          {
+            "node": "Form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "a479155d-afb0-494f-a158-502cfb476889",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "id": "bcl3koLCpBmhAnCB",
+  "tags": []
+}
